@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>臺東蝙蝠調查</title>
+<meta name="description" content="手機用的蝙蝠野外調查紀錄表。可記錄洞穴蝙蝠、狐蝠食渣排遺與定點守候、食樹生長狀況，新增樣點與物種，並匯出 CSV 與 Excel。">
+<link rel="manifest" href="./manifest.json">
+<meta name="theme-color" content="#2b2f5e">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="蝙蝠調查">
+<link rel="icon" type="image/svg+xml" href="./icon.svg">
+<link rel="apple-touch-icon" href="./icon-512.png">
+<style>
+:root{--bg:#eef1ec;--card:#fff;--ink:#1d2233;--mute:#5d6478;--line:#cdd3d6;--dusk:#2b2f5e;--on:#fff;--sun:#f2a93b;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0);padding-bottom:env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#141729;--card:#1f2340;--ink:#eceefa;--mute:#a9aecb;--line:#3b4066;--dusk:#3d4386;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#141729;--card:#1f2340;--ink:#eceefa;--mute:#a9aecb;--line:#3b4066;--dusk:#3d4386;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,"Noto Sans TC",sans-serif}
+header{background:var(--dusk);color:var(--on);padding:16px;border-bottom:4px solid var(--sun);display:flex;align-items:center;justify-content:space-between;gap:8px}
+h1{margin:0;font-size:22px}
+#installBtn{background:var(--sun);color:#1d2233;border:none;font-weight:700;min-height:36px;padding:6px 12px}
+main{max-width:600px;margin:auto;padding:12px}
+nav{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-bottom:12px}
+button,input,select,textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px;min-height:44px}
+input,select,textarea{width:100%;min-width:0}
+button.on{background:var(--dusk);color:var(--on);border-color:var(--sun)}
+.save{width:100%;background:var(--sun);color:#1d2233;font-weight:700;margin-top:16px}
+label,h2{display:block;font-size:15px;font-weight:700;margin:14px 0 4px}
+.row{display:flex;gap:8px;align-items:center;margin-bottom:6px}
+.row>span{flex:1}
+.row input[type=number]{width:90px}
+.row button{white-space:nowrap}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:8px}
+small{color:var(--mute)}
+#msg{position:fixed;left:12px;right:12px;bottom:env(safe-area-inset-bottom,0);margin-bottom:12px;background:var(--dusk);color:var(--on);padding:12px;border-radius:8px;border:2px solid var(--sun);z-index:20}
+#msg:empty{display:none}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.row>button{min-width:48px}
+.row>b{min-width:28px;text-align:center}
+.actions{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:12px}
+</style>
+</head>
+<body>
+<header>
+  <h1>臺東蝙蝠調查</h1>
+  <button id="installBtn" hidden>安裝 APP</button>
+</header>
+<main>
+<nav id="nav"></nav>
+<div id="view"></div>
+</main>
+<div id="msg" role="status"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const sp=s=>s.split(',');
+const BASE={
+bat:sp('臺灣無尾葉鼻蝠,臺灣葉鼻蝠,臺灣小蹄鼻蝠,臺灣大蹄鼻蝠,東亞摺翅蝠,灰伏翼'),
+green:sp('公館國小,人權公園,酬勤水庫,梅花鹿園區_4.5K,觀音洞_6.1K,楠仔湖_6.1K,柚子湖_6.8K,溪溝_7.5K,海參坪_9.5K,尾湖橋_10.2K,龜灣_15K,中山公路_3.5K,中山公路_三叉口,中山公路_軍營前,過山古道_11K,過山步道_11.6K,火災跡地'),
+coast:sp('石雨傘,三仙台,成功鎮公所,成功漁港,成功濱海公園,關山鎮(關山親水公園),東管處,都歷行道樹(興盛加油站),富岡地質公園,臺東森林公園,卑南遺址公園,大波池'),
+food:sp('稜果榕,大葉山欖,大葉欖仁,榕樹,瓊崖海棠,昆蟲,樹葉'),
+drop:sp('稜果榕,大葉山欖,大葉欖仁,榕樹,瓊崖海棠,昆蟲,樹葉'),
+tree:sp('稜果榕,大葉山欖,大葉欖仁,榕樹,瓊崖海棠')};
+const CAVES=[['猴子山','台東市','東48-009,東48-007'],['山里隧道','台東市','1號,2號,3號,4&5號,6號,7號'],['鯉魚山','台東市','路邊橫坑_外,路邊橫坑_內,東54-006,坍塌洞,東54-005,東54-008,東54-009'],['達魯瑪克','卑南鄉','1,2,3,4,5,6,7,8,9,10,11'],['西川山道路','太麻里鄉','三和碉堡'],['小馬龍洞','成功鎮',''],['北極玄天宮','池上鄉',''],['南橫','海端鄉','滴水明隧道,隧道,新武明隧道,彩霞明隧道']].map(([name,town,s])=>({name,town,subs:s?sp(s):[]}));
+const STAGE=[['無花無果','無任何開花結果'],['開花','>50%有花苞及開花'],['小果','果實尚未長大或未熟'],['結果','>50%果實達熟成大小及顏色'],['大量結果','>80%果實達熟成大小及顏色'],['少果','成熟果實<30%且漸少']];
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
+const store=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}};
+let records=load('records',[]),extra=load('extra',{}),caves=load('caves',null),draft=load('draft2',{});
+if(!caves){caves=CAVES;(extra.cave||[]).forEach(name=>caves.push({name,town:'',subs:[]}))}
+let tab='cave',region='green',mode='食渣排遺',renaming='';
+const keepDraft=()=>store('draft2',draft);
+const list=k=>BASE[k].concat(extra[k]||[]);
+const say=t=>{$('msg').textContent=t;clearTimeout(say.t);say.t=setTimeout(()=>$('msg').textContent='',3500)};
+const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e};
+const btn=(text,fn,cls='')=>el('button',{textContent:text,className:cls,onclick:fn});
+const setNow=()=>{const n=new Date(),p=x=>String(x).padStart(2,'0');draft['date_'+tab]=`${n.getFullYear()}-${p(n.getMonth()+1)}-${p(n.getDate())}`;draft['time_'+tab]=`${p(n.getHours())}:${p(n.getMinutes())}`};
+const stamp=()=>{if(draft['st_'+tab])return;setNow();draft['st_'+tab]=true;if($('date')){$('date').value=draft['date_'+tab];$('time').value=draft['time_'+tab]}};
+const keep=(key,e,id)=>{if(id)e.id=id;if(key in draft)e.value=draft[key];e.oninput=()=>{if(key.startsWith('date_')||key.startsWith('time_'))draft['st_'+tab]=true;else if(key!=='who')stamp();draft[key]=e.value;keepDraft()};return e};
+const field=(t,key,e,id=key)=>[el('label',{textContent:t,htmlFor:id}),keep(key,e,id)];
+const h=t=>el('h2',{textContent:t});
+const choose=(opts,cur,set,cls='row')=>el('div',{className:cls},...opts.map(([v,t])=>btn(t,()=>{set(v);render()},v===cur?'on':'')));
+const drop=(label,opts,cur,set)=>el('select',{ariaLabel:label,onchange(e){stamp();set(e.target.value);renaming='';keepDraft();render()}},...opts.map(v=>el('option',{value:v,textContent:v,selected:v===cur})));
+const adder=(ph,fn)=>{const i=el('input',{placeholder:ph});return el('div',{className:'row'},i,btn('新增',()=>{const v=i.value.trim();if(!v)return say('請先輸入名稱');fn(v);render()}))};
+const addTo=(key,name)=>adder('新增'+name,v=>{if(list(key).includes(v))return say('名稱已存在');(extra[key]??=[]).push(v);store('extra',extra)});
+const counts=(key,prefix,title,name)=>[h(title),...list(key).map(s=>el('div',{className:'row'},el('span',{textContent:s}),keep('n:'+prefix+s,el('input',{type:'number',min:0,inputMode:'numeric',placeholder:'數量',ariaLabel:s+'數量'})))),addTo(key,name)];
+const gps=()=>[h('座標 (WGS84)'),el('div',{className:'row'},keep('lat',el('input',{placeholder:'緯度'})),keep('lng',el('input',{placeholder:'經度'}))),btn('抓取目前位置',()=>{const fail=()=>say('無法取得定位，請手動輸入');if(!navigator.geolocation)return fail();navigator.geolocation.getCurrentPosition(p=>{stamp();draft.lat=p.coords.latitude.toFixed(6);draft.lng=p.coords.longitude.toFixed(6);keepDraft();render()},fail,{enableHighAccuracy:true,timeout:15000})})];
+const cave=()=>caves.find(c=>c.name===draft.cave)||caves[0];
+const sub=c=>c.subs.includes(draft['sub_'+c.name])?draft['sub_'+c.name]:c.subs[0]||c.name;
+const ck=(c,s)=>`cave|${c}|${s}|`;
+function renamer(type,c,old){
+if(renaming!==type)return btn('重新命名「'+old+'」',()=>{renaming=type;render()});
+const i=el('input',{value:old,ariaLabel:'新名稱'});
+return el('div',{className:'row'},i,btn('確定',()=>{
+const v=i.value.trim(),names=type==='site'?caves.map(x=>x.name):c.subs;
+if(v&&v!==old){
+if(names.includes(v))return say('名稱已存在');
+const was=c.name,move=(a,b)=>{for(const k of Object.keys(draft))if(k.startsWith(a)){draft[b+k.slice(a.length)]=draft[k];delete draft[k]}};
+if(type==='site'){c.name=v;draft.cave=v;draft['sub_'+v]=draft['sub_'+was];move(`cave|${was}|`,`cave|${v}|`);(c.subs.length?[]:[was]).forEach(()=>move(ck(v,was),ck(v,v)));records.forEach(r=>{if(r.cave===was){r.cave=v;if(r.site===was)r.site=v}})}
+else{c.subs[c.subs.indexOf(old)]=v;draft['sub_'+was]=v;move(ck(was,old),ck(was,v));records.forEach(r=>{if(r.cave===was&&r.site===old)r.site=v})}
+store('caves',caves);store('records',records);keepDraft()}
+renaming='';render()}))}
+function caveForm(){
+const c=cave(),s=sub(c);
+return [h('樣點'),drop('樣點',caves.map(x=>x.name),c.name,v=>draft.cave=v),
+el('small',{textContent:'鄉鎮市：'+(c.town||'未填')}),renamer('site',c,c.name),
+adder('新增樣點',v=>{if(caves.some(x=>x.name===v))return say('名稱已存在');caves.push({name:v,town:'',subs:[]});draft.cave=v;store('caves',caves)}),
+h('子樣點'),drop('子樣點',c.subs.length?c.subs:[c.name],s,v=>draft['sub_'+c.name]=v),
+...(c.subs.length?[renamer('sub',c,s)]:[]),
+adder('新增子樣點',v=>{if(c.subs.includes(v))return say('名稱已存在');c.subs.push(v);draft['sub_'+c.name]=v;store('caves',caves)}),
+...counts('bat',ck(c.name,s),`${s} 發現物種與隻數`,'物種')]}
+const siteSelect=()=>[h('區域'),choose([['green','綠島'],['coast','臺東沿岸']],region,v=>region=v),...field('樣點','site_'+region,el('select',{},el('option',{value:'',textContent:'請選擇'}),...list(region).map(x=>el('option',{textContent:x})))),addTo(region,'樣點')];
+function foxForm(){
+const out=[...siteSelect(),h('調查方式'),choose([['食渣排遺','食渣、排遺'],['目擊','目擊']],mode,v=>mode=v),...gps()];
+if(mode==='食渣排遺')out.push(...counts('food','food|','食渣種類與數量','食渣種類'),...counts('drop','drop|','排遺種類與數量','排遺種類'));
+else out.push(...field('是否看見狐蝠','seen',el('select',{},...['','是','否'].map(v=>el('option',{value:v,textContent:v||'請選擇'})))),...field('看見隻數','seenN',el('input',{type:'number',min:0})),...field('結束時間','end',el('input',{type:'time'})));
+return out}
+const tally=s=>STAGE.map((x,i)=>draft[`t|${s}|${i}`]||0);
+const sum=a=>a.reduce((x,y)=>x+y,0);
+function treeForm(){
+const cur=list('tree').includes(draft.species)?draft.species:list('tree')[0];
+const step=(i,d)=>{const k=`t|${cur}|${i}`;stamp();draft[k]=Math.max(0,(draft[k]||0)+d);keepDraft();render()};
+return [...siteSelect(),h('食樹種類'),choose(list('tree').map(s=>[s,sum(tally(s))?`${s} (${sum(tally(s))})`:s]),cur,v=>{draft.species=v;keepDraft()},'chips'),addTo('tree','食樹種類'),
+h(cur+' 生長狀況'),...STAGE.map(([n,d],i)=>el('div',{className:'row'},el('span',{},`${i+1}. ${n}`,el('br'),el('small',{textContent:d})),btn('−',()=>step(i,-1)),el('b',{textContent:tally(cur)[i]}),btn('＋',()=>step(i,1))))]}
+function form(){
+if(!draft['st_'+tab])setNow();
+return [...field('調查日期','date_'+tab,el('input',{type:'date'}),'date'),...field('調查時間','time_'+tab,el('input',{type:'time'}),'time'),...field('調查者','who',el('input')),
+...(tab==='cave'?caveForm():tab==='fox'?foxForm():treeForm()),
+...field('備註','note_'+tab,el('textarea',{rows:2}),'note'),btn('儲存紀錄',save,'save')]}
+function save(){
+const d=draft,c=cave(),s=sub(c),site=tab==='cave'?s:d['site_'+region];
+if(!d['date_'+tab]||!d['time_'+tab]||!site)return say('請填寫日期、時間與樣點');
+const r={part:{cave:'洞穴蝙蝠',fox:'狐蝠跡象',tree:'食樹生長'}[tab],date:d['date_'+tab],time:d['time_'+tab],who:d.who,area:tab==='cave'?'臺東洞穴':region==='green'?'綠島':'臺東沿岸',site,note:d['note_'+tab]};
+const used=[];
+const pick=(key,prefix)=>list(key).filter(x=>(d['n:'+prefix+x]??'')!=='').map(x=>{used.push('n:'+prefix+x);return [x,d['n:'+prefix+x]]});
+if(tab==='cave'){r.cave=c.name;r.town=c.town;r.items=pick('bat',ck(c.name,s))}
+else if(tab==='fox'){r.mode=mode;r.lat=d.lat;r.lng=d.lng;used.push('lat','lng');
+if(mode==='食渣排遺'){r.items=pick('food','food|').map(a=>[...a,'食渣']).concat(pick('drop','drop|').map(a=>[...a,'排遺']))}
+else{if(!d.seen)return say('請選擇是否看見狐蝠');r.seen=d.seen;r.seenN=d.seenN;r.end=d.end;used.push('seen','seenN','end')}}
+else{r.trees=list('tree').filter(x=>sum(tally(x))).map(x=>[x,tally(x)]);if(!r.trees.length)return say('請至少按一次＋記錄生長狀況');r.trees.forEach(([x])=>STAGE.forEach((_,i)=>used.push(`t|${x}|${i}`)))}
+records.push(r);const ok=store('records',records);
+used.concat('note_'+tab,'st_'+tab).forEach(k=>delete draft[k]);keepDraft();
+render();scrollTo(0,0);say(ok?'已儲存':'這支手機無法保存資料，關閉前請先匯出')}
+const num=v=>v===''||v==null?'':isNaN(v)?v:Number(v);
+function sheets(){
+const base=r=>[r.date,r.time,r.who,r.area];
+const of=p=>records.filter(r=>r.part===p);
+const items=r=>r.items?.length?r.items:[['','']];
+return {
+'洞穴蝙蝠':[sp('日期,時間,調查者,區域,鄉鎮市,樣點,子樣點,物種,隻數,備註'),...of('洞穴蝙蝠').flatMap(r=>items(r).map(([x,n])=>[...base(r),r.town,r.cave||r.site,r.site,x,num(n),r.note]))],
+'狐蝠跡象':[sp('日期,時間,調查者,區域,樣點,調查方式,類別,種類,數量,舊版排遺總數,是否看見,看見隻數,結束時間,緯度,經度,備註'),...of('狐蝠跡象').flatMap(r=>items(r).map(([x,n,k],i)=>[...base(r),r.site,r.mode,k||(x?'食渣':''),x,num(n),i?'':num(r.drop),r.seen,num(r.seenN),r.end,num(r.lat),num(r.lng),r.note]))],
+'食樹生長':[[...sp('日期,時間,調查者,區域,樣點,食樹種類'),...STAGE.map((x,i)=>`${i+1}.${x[0]}`),'合計','備註'],...of('食樹生長').flatMap(r=>(r.trees||(r.items||[]).map(([x])=>[x,STAGE.map(y=>y[0]===r.stage?1:0)])).map(([x,a])=>[...base(r),r.site,x,...a,sum(a),r.note]))]}}
+const csv=()=>'\ufeff'+Object.entries(sheets()).map(([n,t])=>[[n],...t].map(row=>row.map(v=>`"${String(v??'').replace(/"/g,'""')}"`).join(',')).join('\r\n')).join('\r\n\r\n');
+function xlsxBytes(){
+const wb=XLSX.utils.book_new();
+for(const [name,t] of Object.entries(sheets())){const ws=XLSX.utils.aoa_to_sheet(t);ws['!cols']=t[0].map(()=>({wch:14}));XLSX.utils.book_append_sheet(wb,ws,name)}
+return XLSX.write(wb,{type:'array',bookType:'xlsx'})}
+function downloadBlob(blob,filename){
+const url=URL.createObjectURL(blob);
+const a=el('a',{href:url,download:filename});
+document.body.append(a);a.click();a.remove();
+setTimeout(()=>URL.revokeObjectURL(url),1500)}
+let dl=null;window.claude?.use?.('downloads').then(x=>{dl=x;if(tab==='log')render()});
+function log(){
+const out=[],box=el('textarea',{rows:6,readOnly:true,hidden:true});
+const fileInput=el('input',{type:'file',accept:'application/json,.json',hidden:true,onchange:e=>{
+const f=e.target.files?.[0];if(!f)return;
+const reader=new FileReader();
+reader.onload=()=>{try{
+const data=JSON.parse(reader.result);
+if(!Array.isArray(data.records))return say('備份檔格式不正確');
+records=data.records;
+if(data.extra&&typeof data.extra==='object'){extra=data.extra;store('extra',extra)}
+if(Array.isArray(data.caves)){caves=data.caves;store('caves',caves)}
+store('records',records);render();say(`已還原 ${records.length} 筆紀錄`);
+}catch{say('無法讀取備份檔')}};
+reader.readAsText(f)}});
+out.push(el('div',{className:'actions'},
+btn('匯出 Excel 檔',async()=>{
+const filename=`臺東蝙蝠調查_${new Date().toLocaleDateString('sv')}.xlsx`;
+if(typeof XLSX==='undefined')return say('離線且尚未快取 Excel 元件，請先用複製 CSV');
+try{const bytes=xlsxBytes();if(dl){await dl.save({filename,data:bytes})}else{downloadBlob(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),filename)}say('已匯出 Excel')}
+catch(e){say('未匯出，可改用複製 CSV 資料')}},'on'),
+btn('複製 CSV 資料',()=>{box.hidden=false;box.value=csv();box.select();navigator.clipboard?.writeText(box.value).then(()=>say('已複製'),()=>say('請長按文字框複製'))}),
+btn('備份 JSON',()=>downloadBlob(new Blob([JSON.stringify({records,extra,caves},null,2)],{type:'application/json'}),`臺東蝙蝠調查備份_${new Date().toLocaleDateString('sv')}.json`)),
+btn('還原 JSON',()=>fileInput.click()),
+fileInput),box);
+if(!records.length){out.push(el('p',{textContent:'還沒有紀錄。到前三個分頁填寫後按「儲存紀錄」。'}));return out}
+records.slice().reverse().forEach(r=>{let armed=false;
+const what=r.trees?r.trees.map(([x,a])=>x+'：'+a.map((n,i)=>n?STAGE[i][0]+n:'').filter(Boolean).join(' ')):(r.items||[]).map(([x,n,k])=>`${k||''}${x} ${n}`);
+out.push(el('div',{className:'card'},el('b',{textContent:r.part+'｜'+(r.cave&&r.cave!==r.site?r.cave+' ':'')+r.site}),el('div',{textContent:`${r.date} ${r.time}`}),el('div',{textContent:[r.mode,what.join('、'),r.stage,r.seen&&'看見：'+r.seen+' '+(r.seenN||''),r.note].filter(Boolean).join('；')}),btn('刪除',e=>{if(!armed){armed=true;e.target.textContent='再按一次確定刪除';return}records.splice(records.indexOf(r),1);store('records',records);render()})))});
+return out}
+function render(){
+$('nav').replaceChildren(...[['cave','洞穴'],['fox','狐蝠'],['tree','食樹'],['log',`紀錄 ${records.length}`]].map(([k,t])=>btn(t,()=>{tab=k;renaming='';render()},k===tab?'on':'')));
+$('view').replaceChildren(...(tab==='log'?log():form()))}
+let deferredPrompt=null;
+window.addEventListener('beforeinstallprompt',(e)=>{e.preventDefault();deferredPrompt=e;$('installBtn').hidden=false});
+$('installBtn').addEventListener('click',async()=>{if(!deferredPrompt)return;deferredPrompt.prompt();await deferredPrompt.userChoice;deferredPrompt=null;$('installBtn').hidden=true});
+if('serviceWorker' in navigator){window.addEventListener('load',()=>{navigator.serviceWorker.register('./sw.js').catch(()=>{})})}
+render();
+</script>
+</body>
+</html>
